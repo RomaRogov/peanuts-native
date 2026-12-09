@@ -27,6 +27,11 @@ get_filename_component(ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(HOST ${ROOT}/dm/host)
 set(GFX ${ROOT}/dm/gfx)
 set(TP ${ROOT}/dm/third_party)
+# file(GLOB) reads [ ] in a path as a character class: a checkout under a folder named "... [NSZ]" globbed nothing ("No SOURCES given to target: vpx").
+# The globs use these copies, each "[" written as the class "[[]" (a literal "["); everything else uses the plain paths
+foreach(_v HOST GFX TP)
+  string(REPLACE "[" "[[]" ${_v}_G "${${_v}}")
+endforeach()
 set(GEN ${CMAKE_CURRENT_BINARY_DIR}/gen)
 
 # Mach-O assembly → ELF assembly (macho_asm_to_elf.py), so the Apple sources stay as they are
@@ -42,7 +47,7 @@ foreach(s ${ASM_IN})
 endforeach()
 
 # The host: every C file of dm/host but the Apple-only ones (the same wildcard as the Makefile, so a new hle_*.c needs no change here)
-file(GLOB HOST_C CONFIGURE_DEPENDS ${HOST}/*.c)
+file(GLOB HOST_C CONFIGURE_DEPENDS ${HOST_G}/*.c)
 list(REMOVE_ITEM HOST_C ${HOST}/hle_movie_avc.c)   # VideoToolbox: dm/host/plat/movie_avc_android.c stands in
 list(APPEND HOST_C ${HOST}/plat/plat_android.c ${HOST}/plat/movie_avc_android.c ${HOST}/plat/front_android.c)
 # Local wireless (nn::ldn) over IP: pokopia-native's portable co-op module, wired by dm/host/hle_coop.c and inert unless DM_COOP is set. The module is a pinned
@@ -69,7 +74,7 @@ else()
   message(STATUS "co-op module not found at ${NX_COOP_VENDOR_DIR}: local wireless stays offline (NX_COOP_VENDOR=0)")
 endif()
 # Audio (AAudio, in hle_audio.c), AAC and H.264 (AMediaCodec), input, motion, rumble and the JNI bindings: dm/host/android
-file(GLOB HOST_ANDROID_C CONFIGURE_DEPENDS ${HOST}/android/*.c)
+file(GLOB HOST_ANDROID_C CONFIGURE_DEPENDS ${HOST_G}/android/*.c)
 list(APPEND HOST_C ${HOST_ANDROID_C})
 list(APPEND HOST_C ${ROOT}/dm/peanuts/peanuts.c)   # PEANUTS: the companion's reader (PEANUTS.md)
 list(APPEND HOST_C ${ROOT}/dm/peanuts/peanuts_nup.c)   # PEANUTS: the companion runtime's RomFS provider over a .nup (peanuts_nup.h)
@@ -88,17 +93,17 @@ list(APPEND HOST_C ${NSP_C})
 # PEANUTS end
 add_subdirectory(${ROOT}/dm/peanuts/rt ${CMAKE_CURRENT_BINARY_DIR}/peanuts_rt)   # PEANUTS: the companion runtime (C++), linked into every host below
 # dm/gfx without Metal: the NVN front (hle_nvn.c and its C helpers), nn::vi, nvdrv, the CPU texture code; android_stub.c answers for nvn_mtl.m, hle_vk.m, hle_gl.m and the other .m files
-file(GLOB GFX_C CONFIGURE_DEPENDS ${GFX}/*.c ${GFX}/nvn/*.c ${GFX}/tex/*.c ${GFX}/vk_android/*.c)   # vk_android: the NVN → Vulkan replay
+file(GLOB GFX_C CONFIGURE_DEPENDS ${GFX_G}/*.c ${GFX_G}/nvn/*.c ${GFX_G}/tex/*.c ${GFX_G}/vk_android/*.c)   # vk_android: the NVN → Vulkan replay
 # Lossless Scaling frame generation (dm/gfx/vk_android/lsfg, ported from Eden): GPL-3.0-or-later, so a libnxhost.so built with it (the default) is GPL-3.0-or-later as a whole
 # (android/README.md, android/NOTICE.md). -DNX_LSFG=OFF (Gradle -PnxLsfg=false) leaves it out: the rest of nxnative is MIT, and vka_framegen.c then reports "not in this build"
 option(NX_LSFG "Lossless Scaling frame generation (GPL-3.0-or-later)" ON)
 if(NX_LSFG)
-  file(GLOB LSFG_C CONFIGURE_DEPENDS ${GFX}/vk_android/lsfg/*.c)
+  file(GLOB LSFG_C CONFIGURE_DEPENDS ${GFX_G}/vk_android/lsfg/*.c)
   list(APPEND GFX_C ${LSFG_C})
 endif()
 
 # libvpx (VP8 / VP9 movies), as the Makefile builds it: its arm64 configuration is plain NEON C
-file(GLOB_RECURSE VPX_C CONFIGURE_DEPENDS ${TP}/libvpx/*.c)
+file(GLOB_RECURSE VPX_C CONFIGURE_DEPENDS ${TP_G}/libvpx/*.c)
 add_library(vpx STATIC ${VPX_C})
 target_include_directories(vpx PRIVATE ${TP}/libvpx ${TP}/libvpx/config)
 target_compile_options(vpx PRIVATE -O2 -w)
@@ -108,12 +113,12 @@ add_library(zstddec STATIC ${TP}/zstd/zstddeclib.c)
 target_compile_options(zstddec PRIVATE -O2 -w -fvisibility=hidden)
 
 # dav1d (AV1 movies, dm/third_party/dav1d): C sources and per-bit-depth wrappers
-file(GLOB DAV1D_C CONFIGURE_DEPENDS ${TP}/dav1d/src/*.c ${TP}/dav1d/config/tmpl/*.c)
+file(GLOB DAV1D_C CONFIGURE_DEPENDS ${TP_G}/dav1d/src/*.c ${TP_G}/dav1d/config/tmpl/*.c)
 list(FILTER DAV1D_C EXCLUDE REGEX "_tmpl\\.c$")
 list(APPEND DAV1D_C ${TP}/dav1d/src/arm/cpu.c)
 # and its arm64 assembly (the NEON / dotprod / i8mm / SVE kernels, picked at run time by src/arm/cpu.c), with dav1d_config/config.h ahead of the vendored config, whose non-Apple
 # block turns the assembly off: C only, a 2560x1440 AV1 frame of Fire Emblem Fortune's Weave's heaviest movie (NR14_00, 50-73 Mbit/s) took 18-21 ms of the submitting thread on the Pad 3
-file(GLOB DAV1D_S CONFIGURE_DEPENDS ${TP}/dav1d/src/arm/64/*.S)
+file(GLOB DAV1D_S CONFIGURE_DEPENDS ${TP_G}/dav1d/src/arm/64/*.S)
 list(FILTER DAV1D_S EXCLUDE REGEX "(_tmpl|/util)\\.S$")
 add_library(dav1d STATIC ${DAV1D_C} ${DAV1D_S})
 target_include_directories(dav1d PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/dav1d_config ${TP}/dav1d ${TP}/dav1d/include ${TP}/dav1d/config)
@@ -142,7 +147,7 @@ function(nxhost_add tgt game)
   # -Wno-format: the host prints uint64_t with %ll* (unsigned long long on Darwin, unsigned long on Linux: the same 64 bits)
   target_compile_options(${tgt} PRIVATE -O1 -g -Wall -Wno-unused-function -Wno-format -fvisibility=hidden)
   # The replay's draw path runs per draw (thousands a frame): -O2 there (the rest stays at the Mac host's -O1, a later option wins)
-  file(GLOB VKA_C ${GFX}/vk_android/*.c)
+  file(GLOB VKA_C ${GFX_G}/vk_android/*.c)
   set_source_files_properties(${VKA_C} PROPERTIES COMPILE_OPTIONS -O2)
   target_link_options(${tgt} PRIVATE -Wl,-Bsymbolic -Wl,--no-undefined -Wl,--error-limit=0 -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)
   set_target_properties(${tgt} PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)
@@ -171,7 +176,7 @@ function(nxhost_add_generic tgt)
   target_include_directories(${tgt} PRIVATE ${GEN_INC} ${GEN} ${PROFILE_DIR} ${GFX}/nvn/include ${TP}/vulkan-headers/include ${TP}/libvpx ${TP}/libvpx/config ${TP}/dav1d/include ${TP}/stb_vorbis ${HOST} ${NX_COOP_VENDOR_DIR})   # (the co-op module, as the per-title hosts)
   target_compile_definitions(${tgt} PRIVATE _GNU_SOURCE DM_NUP_ZSTD DM_NSP_DIRECT NX_COOP_VENDOR=${NX_COOP_VENDOR} $<$<BOOL:${NX_LSFG}>:NX_LSFG>)   # PEANUTS: DM_NSP_DIRECT (the reader of dumps is linked: NSP_C above)
   target_compile_options(${tgt} PRIVATE -O1 -g -Wall -Wno-unused-function -Wno-format -fvisibility=hidden)
-  file(GLOB VKA_C ${GFX}/vk_android/*.c)
+  file(GLOB VKA_C ${GFX_G}/vk_android/*.c)
   set_source_files_properties(${VKA_C} PROPERTIES COMPILE_OPTIONS -O2)
   target_link_options(${tgt} PRIVATE -Wl,-Bsymbolic -Wl,--no-undefined -Wl,--error-limit=0 -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)
   set_target_properties(${tgt} PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)

@@ -519,6 +519,32 @@ def glslc_layout(d, h):
     if h + 0x68 <= len(d) and w(0x30) == 0xc9 and not w(0x44): return w(0x5c), w(0x64), 0xa8, 0x98
     return (w(0x44), w(0x4c), 0x90, 0x90) if h + 0x50 <= len(d) else (0, 0, 0x90, 0x90)
 
+def fxp_shaders(d, label):
+    """Skyrim's FXP cache: NVN records {control offset, length, code offset,
+    length}, followed by the control and code. Its SDK 3.4 controls are 0x848
+    bytes; some compute code areas have no graphics header. Locate records by
+    their control magic and validate both independent lengths and offsets,
+    rather than interpreting the engine's variable-length permutation metadata.
+    Programs combine at draw time, so separable_pairs supplies their cover.
+    """
+    out = []
+    for match in re.finditer(re.escape(CTL_MAGIC), d):
+        c = match.start()
+        if c < 16 or c + 0x754 > len(d): continue
+        off, nc, ko, nk = struct.unpack_from('<4I', d, c - 16)
+        if off != 16 or nc < 0x760 or ko != off + nc: continue
+        if nc != struct.unpack_from('<I', d, c + 0x20)[0]: continue
+        k = c - off + ko
+        if nk == 0 or nc > len(d) - c or nk > len(d) - k:
+            red(f'{label} FXP @{c:#x}: truncated NVN shader record')
+        ctl, code = d[c:c + nc], d[k:k + nk]
+        st = glslc_stage(ctl, code)
+        if not st: red(f'{label} FXP @{c:#x}: unknown shader stage')
+        why = check(label, st, ctl, code)
+        if why: red(f'{label} FXP @{c:#x}: {why}')
+        out.append((f'{label}#FXP@{c:#x}', st, ctl, code))
+    return out
+
 def glslc_section(d, h, size):
     """The GPU code sections of the GLSLC output at h, from its section headers (glslc_layout): output +0x4c = section count, section i's header at +0x90 + 0x90 i = {u32 size, u32 data offset (from the
     output), u32 type (0 = GPU code)}; a GPU code header adds +0x30 control offset, +0x34 code offset (both from the section's data), +0x38 code length, +0x3c control length.
@@ -3397,6 +3423,7 @@ def pixel_input_cover(shaders):
 
 # PEANUTS: Diablo III records contain one stage each.
 SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@')   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+SINGLE_STAGE += ('#FXP@',)   # Skyrim's separately bound NVN programs (fxp_shaders)
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
 # (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
@@ -3734,6 +3761,11 @@ def scan_file_in(args):
     if ext in ('.data', '.patch', '.debug', '.nxpc') and os.path.exists(stem + '.dict'): return rel, {}, set(), {}   # read through its Next Level Games index (nlg_shaders)
     with open(path, 'rb') as f: head = f.read(16)
     found = Shaders(); trees = {}
+    if head[:4] == b'BSA\0':   # Bethesda BSA archives: the FXP shader caches of Skyrim's shader archive (bsa.shader_files)
+        import bsa
+        for name, data in bsa.shader_files(path, opener=open):
+            found.extend(fxp_shaders(data, '/' + rel + '/' + name))
+        return rel, uniq_keys(found), var_pairs(found), trees
     if head[:12] == VFS3:   # PEANUTS: a Level-5 VFS3 archive (vfs3_members): its shader members, each checked against its extension
         with open(path, 'rb') as f:
             for name, data in vfs3_members(f, rel):
@@ -4303,6 +4335,7 @@ def main():
             try: common = unityfs.common_strings(img)
             except ValueError: common = None   # not a Unity game
         found = []; scan_blob(img, 'main' + ('@' + tag if tag else ''), found)
+        found += fxp_shaders(img, 'main' + ('@' + tag if tag else ''))   # Creation Engine keeps the same offset/length records as its FXP archive in main
         found += glslc_shaders(img, 'main' + ('@' + tag if tag else ''), need=False)
         found += tfxo_streams(img, 'main' + ('@' + tag if tag else ''))   # YEBIS's effect file, a zlib stream in main (Pokémon Sword)
         found += retro_main_forms(img, 'main' + ('@' + tag if tag else ''))   # Retro's startup material archive, LZSS in main (Donkey Kong Country: Tropical Freeze)

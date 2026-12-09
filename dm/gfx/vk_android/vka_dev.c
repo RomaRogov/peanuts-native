@@ -128,6 +128,9 @@ static void fp_wrap_compiles(void) {
 static int init_once(void) {
     void *lib = vka_driver_open();   // DM_VK_DRIVER: a custom driver through libadrenotools (vka_driver.c); NULL = the system's
     if (!lib) lib = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+#ifdef DM_LINUX
+    if (!lib) lib = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);   // Linux port: the loader without its -devel symlink
+#endif
     if (!lib || !(vk.vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr"))) { VRED("no libvulkan.so: %s", dlerror()); return 0; }
 #define G(f) vk.f = (PFN_##f)vk.vkGetInstanceProcAddr(NULL, #f);
     VKA_GLOBAL_FNS(G)
@@ -136,8 +139,14 @@ static int init_once(void) {
     if (api < VK_API_VERSION_1_3) { VRED("Vulkan instance %u.%u: the replay needs 1.3", VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api)); return 0; }
     uint32_t ne = 0; vk.vkEnumerateInstanceExtensionProperties(NULL, &ne, NULL);
     VkExtensionProperties *ie = calloc(ne ? ne : 1, sizeof *ie); vk.vkEnumerateInstanceExtensionProperties(NULL, &ne, ie);
-    const char *iext[4]; uint32_t niext = 0;
+    const char *iext[16]; uint32_t niext = 0;
     if (has_ext(ie, ne, VK_KHR_SURFACE_EXTENSION_NAME) && has_ext(ie, ne, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME)) { iext[niext++] = VK_KHR_SURFACE_EXTENSION_NAME; iext[niext++] = VK_KHR_ANDROID_SURFACE_EXTENSION_NAME; V.has_android_surface = 1; }
+#ifdef DM_LINUX
+    // Linux port (linux/android_shim.c): the window system's surface extensions as SDL3 names them; the replay's vkCreateAndroidSurfaceKHR becomes SDL_Vulkan_CreateSurface
+    { const char *const *dm_linux_instance_exts(uint32_t *n); uint32_t nl = 0; const char *const *le = dm_linux_instance_exts(&nl);
+      for (uint32_t i = 0; i < nl && niext < 16; i++) iext[niext++] = le[i];
+      V.has_android_surface = nl > 0; }
+#endif
     free(ie);
     const char *layer = "VK_LAYER_KHRONOS_validation"; uint32_t nlayer = 0;
     const char *ve = getenv("DM_VK_VALIDATE");
@@ -155,6 +164,9 @@ static int init_once(void) {
 #define I(f) vk.f = (PFN_##f)vk.vkGetInstanceProcAddr(V.inst, #f);
     VKA_INSTANCE_FNS(I)
 #undef I
+#ifdef DM_LINUX
+    { extern PFN_vkCreateAndroidSurfaceKHR dm_linux_create_surface; vk.vkCreateAndroidSurfaceKHR = dm_linux_create_surface; }
+#endif
     uint32_t npd = 1; VkPhysicalDevice pd[1];
     if (vk.vkEnumeratePhysicalDevices(V.inst, &npd, pd) < 0 || !npd) { VRED("no Vulkan physical device"); return 0; }
     V.pd = pd[0];

@@ -311,9 +311,12 @@ static int unpack(NxNcz *z, const char *tmp_dir, uint8_t sha[32], void (*tick)(v
         if (nx_mkdir(tmp_dir, 0700) && errno != EEXIST) ZFAIL("cannot make the folder for unpacking %s: %s: %s", z->src, tmp_dir, strerror(errno));
         snprintf(z->tmp_path, sizeof z->tmp_path, "%s/%.40s.body", tmp_dir, z->name);
         if ((fd = open(z->tmp_path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600)) < 0) { z->tmp_path[0] = 0; ZFAIL("cannot unpack %s into %s: %s", z->src, tmp_dir, strerror(errno)); }
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__ANDROID__)
         if (!unlink(z->tmp_path)) z->tmp_path[0] = 0;   // gone from the folder already: its space comes back when it is closed, even if the app is killed
 #endif
+        // Android: the name stays until the file is closed (line 156; BuildService.deleteUnpacked clears what a killed import leaves). Shared storage is
+        // a FUSE mount, and on Android 13 without FUSE passthrough (Retroid Pocket 5) a file unlinked while open refuses every write: pwrite gave
+        // ENOENT ("cannot write into .../.<name>.nup.part.unpack: No such file or directory") and every .nsz import stopped at 0 s
     }
     // the NCA's first bytes, then the body
     { uint8_t *hb = u->slot[0].buf; if (nx_pread_all(z->fd, hb, NCZ_HEAD, z->at)) goto fail; nx_sha256_init(&u->h); nx_sha256_update(&u->h, hb, NCZ_HEAD); }
