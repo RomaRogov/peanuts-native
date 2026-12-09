@@ -24,7 +24,7 @@ UP = APP / 'main/java/dev/nxnative/android'
 OND = APP / 'ondevice/java/dev/nxnative/android'
 OWN = APP / 'main/java/dev/peanuts'
 SRC = [OWN / 'pack' / n for n in ('FirstImport.java', 'PackImport.java', 'Upstream.java')]
-REAL = [UP / f'{n}.java' for n in ('PackZip', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Nup', 'Nsp', 'Zstd', 'Profile', 'ShaderLibs', 'SaveStore', 'PackFind')]
+REAL = [UP / f'{n}.java' for n in ('PackZip', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Nup', 'Nsp', 'Zstd', 'Profile', 'ShaderLibs', 'SaveStore', 'PackFind', 'Streams')]   # Streams: Android 12 (PackZip reads through it)
 TEST = APP / 'jvmtest/java/dev/peanuts/pack/FirstImportJvmTest.java'
 
 BUILD_CONFIG = '''package dev.nxnative.android;
@@ -213,7 +213,7 @@ class Wiring(unittest.TestCase):
     def test_entry_points(self):
         sheet = text(OWN / 'ui/GameSheet.java')
         self.assertIn('if (PackImportUi.offered(title)) {', sheet)
-        self.assertIn('PUi.button(a, "Import pack…", PUi.Kind.QUIET', sheet)
+        self.assertIn('quietWay("Import pack…"', sheet)   # the Build area's quiet way, with its reason
         lib = text(OWN / 'ui/LibrarySettings.java')
         self.assertIn('if (PackImportUi.result(a, request, result, data)) return true;', lib)
         self.assertLess(lib.index('PackImportUi.result('), lib.index('if (request < REQ_KEYS || request > REQ_MOD_ZIP) return false;'))

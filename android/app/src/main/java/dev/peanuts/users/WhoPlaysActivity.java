@@ -93,9 +93,13 @@ public final class WhoPlaysActivity extends Activity {
     private Bottom bottom;
     private dev.nxnative.android.BananaBackgroundView bananas;
 
+    @SuppressWarnings("deprecation")   // the untyped overload, the only one before API 33
+    private Intent untypedGame() { return getIntent().getParcelableExtra(EXTRA_GAME); }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        game = getIntent().getParcelableExtra(EXTRA_GAME, Intent.class);
+        if (android.os.Build.VERSION.SDK_INT >= 33) game = getIntent().getParcelableExtra(EXTRA_GAME, Intent.class);
+        else game = untypedGame();   // Android 12: the typed overload is API 33
         if (game != null) { tid = game.getStringExtra("title_id"); name = game.getStringExtra("name"); }
         picked = saved != null ? saved.getString("picked") : getIntent().getStringExtra(WhoPlays.EXTRA);
         users = UsersPort.list(this);
@@ -130,7 +134,7 @@ public final class WhoPlaysActivity extends Activity {
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         int p = PUi.dp(this, 26);
         col.setPadding(p, PUi.dp(this, 20), p, p);
-        col.addView(PUi.badge(this, 52));   // the app's peanut badge, as at the top of Home
+        col.addView(dev.peanuts.ui.Themes.badge(this, 52));   // the app's mark, as at the top of Home
         TextView title = PUi.text(this, "Who's playing?", 26, R.color.bn_text, 800);
         title.setGravity(Gravity.CENTER);
         title.setAccessibilityHeading(true);

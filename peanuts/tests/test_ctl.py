@@ -370,8 +370,8 @@ class CtlTest(unittest.TestCase):
         gs = (REPO / 'android/app/src/main/java/dev/nxnative/android/GameSettings.java').read_text(encoding='utf-8')
         body = ctl[ctl.index('private static void set('):]; body = body[:body.index('\n    }')]
         self.assertIn('drivers ? Up.drivers(app) : null', body)
-        self.assertIn('Up.fillable(id)', body)
-        self.assertLess(body.index('Up.fillable(id)'), body.index('Up.apply('), 'Fill is refused before anything is stored')
+        self.assertIn('Up.fillable(app, id)', body)
+        self.assertLess(body.index('Up.fillable(app, id)'), body.index('Up.apply('), 'Fill is refused before anything is stored')
         self.assertIn('Up.fillUntested(id)', body)
         for call in ('"pinThreadsDefault"', '"pinThreads"', '"hold60"', '"select"', '"choice"', '"setDisplay"', 'bottomScreenInGames(c, false)', 'bottomScreenGamesPage(c,'):
             self.assertIn(call, up)
@@ -396,6 +396,9 @@ class CtlTest(unittest.TestCase):
         for v in ('toggle', 'on', 'off'):
             self.assertEqual(self.request('cmd=game', 'do=second_screen', 'value=' + v), 'ok game null false null')
         self.assertEqual(self.request('cmd=game', 'do=controls'), 'ok game null false null')
+        for v in ('status', 'off', '0000000003710102', 'own:0000000003710102-04a1b2c3d4e5f6'):   # every live control of GameLive.ACTIONS is taken (amiibo)
+            self.assertEqual(self.request('cmd=game', 'do=amiibo', 'value=' + v), 'ok game null false null')
+        self.assertEqual(self.request('cmd=game', 'do=amiibo', 'value=mario'), 'bad bad_args')
         self.assertEqual(self.request('cmd=game', 'line=A~0.5'), 'ok game null false null')   # a raw line alone is do=ctl, as before
         self.assertEqual(self.request('cmd=game', 'do=fps_cap'), 'bad bad_args')
         self.assertEqual(self.request('cmd=game', 'do=fps_cap', 'value=fast'), 'bad bad_args')
@@ -474,7 +477,10 @@ class CtlTest(unittest.TestCase):
         self.assertIn('dev.peanuts.ctl.GameLink.unregister(this, peanutsCtl);', destroy)
         self.assertLess(create.index('GameControls.host(controlsHost = peanutsControls())'), create.index('GameLink.register'), 'the controls are there before the receiver')
         link = (CTL / 'GameLink.java').read_text(encoding='utf-8')
-        self.assertIn('registerReceiver(r, new IntentFilter(GameLive.ACTION), Context.RECEIVER_NOT_EXPORTED)', link)
+        # not exported from API 33, the app's signature permission on Android 12 (InternalBroadcast, test_android_api31.py)
+        self.assertIn('dev.peanuts.InternalBroadcast.register(game, r, new IntentFilter(GameLive.ACTION))', link)
+        ib = (REPO / 'android/app/src/main/java/dev/peanuts/InternalBroadcast.java').read_text(encoding='utf-8')
+        self.assertIn('if (Build.VERSION.SDK_INT >= 33) return c.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED);', ib)
         self.assertNotIn('RECEIVER_EXPORTED)', link)
         self.assertIn('setResult(Activity.RESULT_OK, null, b)', link)
         self.assertIn('isOrderedBroadcast()', link)

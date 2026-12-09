@@ -35,3 +35,6 @@ sys_resource	0x800000
 # ---- Shader split ----
 shader_groups	/Data/=data /BatchFiles/=batchfiles
 shader_note	The Elder Scrolls V: Skyrim shaders (BSA and main FXP records)
+# Timestamp reports with counter 0 (as upstream nxnative writes them, seedds/nxnative PR #444): the Creation Engine polls that field for its GPU work, and with the time
+# there its render thread waited for good after the first frame
+render_cond	on

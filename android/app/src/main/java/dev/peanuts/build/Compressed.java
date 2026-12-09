@@ -52,15 +52,29 @@ public final class Compressed {
         return share + (int) ((last - share) * frac / of);
     }
 
+    /** What the importer's messages about a game file whose bytes do not match its own checksums say after the file and its part (nx_verify.c, nximport.c) */
+    static final String DAMAGED = " is damaged: ";
+
     /**
-     * An importer error about a compressed file in a player's words (what did not finish, that nothing changed when unchanged, what to do), or null when it
-     * is not one. The importer's own message goes to the log as it is.
+     * An importer error about a compressed file, or about a game file that was cut off or is damaged, in a player's words (what did not finish, that nothing
+     * changed when unchanged, what to do), or null when it is not one. The importer's own message goes to the log as it is.
      */
     public static String failure(String message, String name, boolean unchanged) {
         if (message == null) return null;
         String m = message.toLowerCase(Locale.ROOT), file = fileIn(message);
         String game = name == null || name.isEmpty() ? "the game" : name, same = unchanged ? " Nothing was changed." : "";
-        if (!m.contains(".ncz") && !m.contains(".nsz") && !m.contains(".xcz") && !m.contains("compressed")) return null;
+        // any game file shorter than the contents its own table lists (nx_nca.c): Retry cannot help, a new copy does (issues #488, #674)
+        if (m.contains("lies outside its file"))
+            return fileIn(message, "A game file") + " is cut off, so " + game + " was not imported." + same
+                    + " The file is shorter than its own contents say, so it was not copied or downloaded completely. Copy the file again, then build the game again.";
+        boolean compressed = m.contains(".ncz") || m.contains(".nsz") || m.contains(".xcz") || m.contains("compressed");
+        // an uncompressed game file whose bytes do not match the checksums its own hash layers hold ("<file>: the update v<n> is damaged: <why>", issue #561):
+        // the same file stops the same way at every Retry
+        if (!compressed && m.contains(DAMAGED))
+            return fileIn(message, "A game file") + " is damaged, so " + game + " was not imported." + same
+                    + " Its contents do not match the checksums inside it, so it changed when it was copied or downloaded. Copy the file again, or dump it again from"
+                    + " your console, then build the game again.";
+        if (!compressed) return null;
         if (m.contains("keys inside"))
             return file + " does not match your keys, so " + game + " was not imported." + same + " Compress the game again from your own dump, or build from the uncompressed file.";
         if (m.contains("zstd window") || m.contains("ncz layout") || m.contains("block layout") || m.contains("blocks, more than"))
@@ -70,12 +84,29 @@ public final class Compressed {
         return null;
     }
 
+    /**
+     * An importer error about a game file the player's prod.keys cannot open ("&lt;file&gt;: &lt;nca&gt;: prod.keys has no key_area_key_application_0c", issue #1427) in a
+     * player's words, or null when it is not one. The same keys stop the same way at every Retry: new keys mend it, then Retry
+     */
+    public static String keys(String message, String name, boolean unchanged) {
+        if (message == null) return null;
+        int k = message.indexOf("prod.keys has no ");
+        if (k < 0) return null;
+        String key = message.substring(k + 17).split("[\\s(]", 2)[0], game = name == null || name.isEmpty() ? "the game" : name;
+        return fileIn(message, "A game file") + " needs a key your prod.keys does not have (" + key + "), so " + game + " was not imported." + (unchanged ? " Nothing was changed." : "")
+                + " Your keys come from an older firmware than this file needs. Dump the keys again from your console after updating it, pick them in Settings › Console › Keys,"
+                + " then tap Retry.";
+    }
+
     /** The file an importer message names first (its messages start "<file name>: " or "<file name> is"), else "The compressed game file" */
-    static String fileIn(String message) {
+    static String fileIn(String message) { return fileIn(message, "The compressed game file"); }
+
+    /** The same, with another name for a file it cannot name */
+    static String fileIn(String message, String otherwise) {
         int c = message.indexOf(": "), s = message.indexOf(" is ");
         int end = c < 0 ? s : s < 0 ? c : Math.min(c, s);
         String f = end > 0 ? message.substring(0, end).trim() : "";
         String l = f.toLowerCase(Locale.ROOT);
-        return l.endsWith(".nsz") || l.endsWith(".xcz") || l.endsWith(".nsp") || l.endsWith(".xci") ? f : "The compressed game file";
+        return l.endsWith(".nsz") || l.endsWith(".xcz") || l.endsWith(".nsp") || l.endsWith(".xci") ? f : otherwise;
     }
 }

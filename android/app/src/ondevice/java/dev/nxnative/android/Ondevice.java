@@ -191,6 +191,7 @@ final class Ondevice {
         long resumedAt;
         Job job;
         private String placedFor;   // which job (dump and pack) the list was last built for
+        private boolean shown;   // whether show() put the card up (the view itself may be hidden by Home's setup page, SetupPage.chrome)
         private String metaLine;   // the game's version and publisher from its .nup, shown before the state
         boolean jobAlive;   // the service said its worker runs this job
         boolean moddedAlive;   // PEANUTS: the service said its worker runs a build with code mods, which is not this panel's job (onMessage): no background job is started beside it
@@ -359,9 +360,13 @@ final class Ondevice {
             boolean ready = job != null && ready(job);
             // A finished job: its game goes into the list with its pack (once), and the card goes: Play is on the game's card
             if (ready && !alive && !addedKey(job).equals(Prefs.open(a, "ondevice").getString("added", ""))) addGame(job);
-            boolean was = view.getVisibility() == View.VISIBLE;
-            if (job == null || ready && listed(job)) { keepScreen(false); view.setVisibility(View.GONE); placedFor = null; if (was) a.refresh(); return; }
-            view.setVisibility(View.VISIBLE);
+            // The panel's own flag, not the view's visibility: Home's setup page hides the card while it shows and shows it again after (SetupPage.chrome).
+            // Read from the view, every tick and progress message took the hidden card for a new one and rebuilt Home (a.refresh), once a second or more,
+            // and the setup page lost the taps on its buttons after an update that left a build job behind
+            boolean was = shown;
+            if (job == null || ready && listed(job)) { keepScreen(false); view.setVisibility(View.GONE); shown = false; placedFor = null; if (was) a.refresh(); return; }
+            if (!was) view.setVisibility(View.VISIBLE);
+            shown = true;
             // The list puts this card where its game's card would be. When the card switches to another game's job, the list has to be rebuilt too.
             // That happens after an APK update: the card first shows another game's finished job, then a background shader update takes it over,
             // and without a rebuild the card stays in the first game's spot, hiding that game's card while the updated game shows twice
@@ -680,7 +685,7 @@ final class Ondevice {
 
         void startService(Job j) {
             // Android 13+: the progress notification needs the user's yes; the job runs either way (without it the notification shows only in the task manager)
-            if (a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            if (android.os.Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)   // PEANUTS: Android 12 has no such permission: nothing to ask
                 a.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFY);
             a.startForegroundService(new Intent(a, PackService.class).setAction(PackService.ACTION_START).putExtra(PackService.EXTRA_JOB, j.file.getPath()));
             if (!bound) bound = a.bindService(new Intent(a, PackService.class), this, 0);

@@ -23,15 +23,26 @@ public final class SettingsSectionsJvmTest {
             labels.add(s.label);
             yes(s.icon != null && !s.icon.isEmpty(), s.key + " has an icon");
             yes(s.line != null && !s.line.isEmpty(), s.key + " has a line under its title");
-            yes(!SettingsSections.summary(s, true).equals(s.line), s.key + " has a few words of what it holds (a tablet's tile)");
-            eq(s.key.equals("screens") ? "screen-landscape" : s.icon, SettingsSections.icon(s, false));   // one screen: only Screens changes its icon
-            eq(s.icon, SettingsSections.icon(s, true));
+            yes(!SettingsSections.summary(s, DeviceScreens.Kind.TWO_SCREENS).equals(s.line), s.key + " has a few words of what it holds (a tablet's tile)");
+            for (DeviceScreens.Kind k : DeviceScreens.Kind.values())   // PEANUTS: only Screens shows the kind of device
+                eq(s.key.equals("screens") ? k.icon : s.icon, SettingsSections.icon(s, k));
+            eq(s.icon, SettingsSections.icon(s, DeviceScreens.Kind.TWO_SCREENS));
         }
         eq("[Library, Console, Graphics, Controls, Screens, Users, App, Help, Developer, About]", labels);
         eq(labels, SettingsSections.names());
 
         // the rows of the long page, by the heading they were built under
         eq("library/Folders", SettingsSections.place("Game folder", "Library"));
+        // PEANUTS: every folder a row of its kind, then Add folder, then the per-game Folders and Rescan (issue #546)
+        eq("library/Folders", SettingsSections.place("Update and DLC folder", "Library"));
+        eq("library/Folders", SettingsSections.place("Build folder", "Library"));
+        eq("library/Folders", SettingsSections.place("Add folder", "Library"));
+        SettingsSections.Section lib = SettingsSections.section("library");
+        String[] folderOrder = {"Game folder", "Update and DLC folder", "Build folder", "Add folder", "Folders", "Rescan"};
+        for (int i = 1; i < folderOrder.length; i++)
+            yes(SettingsSections.order(lib, "Folders", folderOrder[i - 1]) < SettingsSections.order(lib, "Folders", folderOrder[i]), folderOrder[i - 1] + " before " + folderOrder[i]);
+        eq("addons", SettingsSections.place("Update and DLC folder", "Library").icon);   // PEANUTS: its own folder icon (pi_addons)
+        eq("add", SettingsSections.place("Add folder", "Library").icon);
         eq("library/Space", SettingsSections.place("Storage", "System"));
         eq("console/Keys and firmware", SettingsSections.place("Keys", "Library"));
         eq("console/Keys and firmware", SettingsSections.place("Firmware", "Library"));
@@ -39,19 +50,25 @@ public final class SettingsSectionsJvmTest {
         eq("graphics/Driver", SettingsSections.place("GPU driver", "System"));
         eq("graphics/Picture", SettingsSections.place("Upscaler", "Performance and picture"));
         eq("graphics/Speed", SettingsSections.place("Overlay", "Display"));
-        eq("controls/Buttons", SettingsSections.place("Xbox button label swap", "Controls"));
         eq("screens/Second screen", SettingsSections.place("Swap screens", "Library"));
         eq("screens/Display", SettingsSections.place("Keep the screen on while preparing", "System"));
+        // PEANUTS: the Xbox button label swap row is removed (owner 2026-11-26)
         eq("users/Users", SettingsSections.place("Users", "System"));
         eq("users/Miis", SettingsSections.place("Miis", "Library"));
         eq("app/Feel", SettingsSections.place("Haptics", "Library"));
+        eq("app/In-game panel", SettingsSections.place("Mods tab", "Library"));   // PEANUTS: not under Controls, which is the controller's
         eq("app/Updates", SettingsSections.place("Check for updates", "Updates"));
+        eq("app/Extras", SettingsSections.place("Smooth Experience", "Library"));   // PEANUTS: Smooth Experience (dev.peanuts.smooth), built with Library's rows
+        eq("app/Extras", SettingsSections.place("Start screen", "Library"));   // its parts right under it
+        eq("app/Extras", SettingsSections.place("Play with other apps' sound", "Library"));   // PEANUTS: #819, built with Library's rows
+        eq("audio", SettingsSections.place("Play with other apps' sound", null).icon);
+        eq("developer/Testing", SettingsSections.place("Developer view", "Library"));
         eq("help/Questions and logs", SettingsSections.place("Questions and answers", "Updates"));
         eq("help/Questions and logs", SettingsSections.place("Share log", "Help"));
         eq("developer/Testing", SettingsSections.place("Advanced", "System"));
         eq("developer/Testing", SettingsSections.place("ADB control (debug)", "Help"));
         eq("graphics", SettingsSections.place("Upscaler", null).section.key);   // the title decides, whatever the heading
-        eq("search", SettingsSections.place("Upscaler", null).icon);
+        eq("upscale", SettingsSections.place("Upscaler", null).icon);   // PEANUTS: the game page's icon for it
 
         // a row the table does not know: the section of its heading, in More, no icon (its emoji stays)
         eq("screens/More", SettingsSections.place("A new display row", "Display"));
@@ -103,11 +120,24 @@ public final class SettingsSectionsJvmTest {
         SettingsSections.Place mode = SettingsSections.place("Console mode", null);
         eq("docked", SettingsSections.icon(mode, "Console mode", "Docked", null));
         eq("console", SettingsSections.icon(mode, "Console mode", "Handheld", null));
-        eq("game", SettingsSections.icon(mode, "Console mode", "Each game's own (most: Docked)", null));   // no word of its own: the table's
-        eq("search", SettingsSections.icon(SettingsSections.place("Upscaler", null), "Upscaler", "FSR", null));   // a row that does not follow its value
+        SettingsSections.Place eye = SettingsSections.place("Show / hide button", null);
+        eq("eye", SettingsSections.icon(eye, "Show / hide button", null, true));   // PEANUTS: struck through while it is off
+        eq("eye-off", SettingsSections.icon(eye, "Show / hide button", null, false));
+        eq("docked", SettingsSections.icon(mode, "Console mode", "Each game's own (most: Docked)", null));   // PEANUTS: no word of its own: the table's
+        eq("upscale", SettingsSections.icon(SettingsSections.place("Upscaler", null), "Upscaler", "FSR", null));   // PEANUTS: a row that does not follow its value
         eq("null", String.valueOf(SettingsSections.icon(SettingsSections.place("Not in the table", null), "Not in the table", "On", null)));
         yes(SettingsSections.followsValue("Swap screens") && !SettingsSections.followsValue("Upscaler"), "followsValue");
-        yes(!SettingsSections.summary(SettingsSections.section("screens"), false).contains("Both"), "one screen: Screens' tile says nothing of two");
+        yes(!SettingsSections.summary(SettingsSections.section("screens"), DeviceScreens.Kind.PHONE).contains("Both"), "one screen: Screens' tile says nothing of two");
+        // PEANUTS: Screens' groups: the second screen's rows, then where the companion goes, the TV, the display
+        eq("[Second screen, Companion, TV, Display, More]", SettingsSections.groupOrder(SettingsSections.section("screens")));
+        eq("screens/Companion", SettingsSections.place("Companion beside the game", null));
+        eq("screens/Companion", SettingsSections.place("Companion on a TV", null));
+        eq("screens/Companion", SettingsSections.place("Dual-screen companions", null));
+        eq("screens/TV", SettingsSections.place("TV and monitors", null));
+        eq("beside", SettingsSections.icon(SettingsSections.place("Companion beside the game", null), "Companion beside the game", "On", true));
+        eq("screen-landscape", SettingsSections.icon(SettingsSections.place("Companion beside the game", null), "Companion beside the game", "Off", false));
+        eq("tv-companion", SettingsSections.icon(SettingsSections.place("Companion on a TV", null), "Companion on a TV", "On", true));
+        eq("tv", SettingsSections.icon(SettingsSections.place("Companion on a TV", null), "Companion on a TV", "Off", false));
 
         System.out.println("ok " + n);
     }

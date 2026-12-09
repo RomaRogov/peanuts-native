@@ -43,6 +43,16 @@ final class Upstream {
         return f.get(null);
     }
 
+    /** The packages of a .nup (Nup.open(f).packages), empty when it cannot be read */
+    static List<Reimport.Part> nupParts(File nup) {
+        List<Reimport.Part> out = new java.util.ArrayList<>();
+        try {
+            for (Object p : (List<?>) get(call(k("Nup"), null, "open", new Class<?>[] {File.class}, nup), "packages"))
+                out.add(new Reimport.Part((Integer) get(p, "kind"), String.format(java.util.Locale.ROOT, "%016X", (Long) get(p, "titleId")), ((Number) get(p, "version")).longValue(), null));
+        } catch (ReflectiveOperationException | RuntimeException e) { android.util.Log.w("peanuts", "nup " + nup + ": " + e); out.clear(); }
+        return out;
+    }
+
     static Object get(Object self, String field) throws ReflectiveOperationException {
         Field f = self.getClass().getDeclaredField(field);
         f.setAccessible(true);
@@ -69,6 +79,16 @@ final class Upstream {
 
     static File workOf(File dump, String titleId) throws ReflectiveOperationException {
         return (File) call(k("DumpCheck"), null, "workOf", new Class<?>[] {File.class, String.class}, dump, titleId);
+    }
+
+    /** Profile.of(titleId).shaderTotal: the shaders Prepare translates for this app's profile of the game (the build's percent plans with it), 0 when unknown */
+    static int shaderTotal(String titleId) {
+        try {
+            Object p = call(k("Profile"), null, "of", new Class<?>[] {String.class}, titleId);
+            return p == null ? 0 : ((Number) get(p, "shaderTotal")).intValue();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return 0;
+        }
     }
 
     // ---- Pack / titles ----
@@ -184,6 +204,11 @@ final class Upstream {
     }
 
     static Intent packBind(Context c) throws ClassNotFoundException { return new Intent(c, k("PackService")); }
+
+    /** The packer's Go on anyway (PackService.ACTION_GO_ON, EXTRA_FROM): its heat pause is lifted while it runs the job; from the build card (#803) */
+    static Intent packGoOn(Context c) throws ClassNotFoundException {
+        return new Intent(c, k("PackService")).setAction("dev.nxnative.android.pack.GO_ON").putExtra("from", "card");
+    }
 
     // ---- The game list (Ondevice.Panel.addGame, once a job is done) ----
 
